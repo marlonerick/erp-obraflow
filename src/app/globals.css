@@ -1,26 +1,281 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* ──────────────────────────────────────────────────────────────
+   ObraFlow — design system
+   Paleta: ardósia (estrutura) + âmbar (ação/canteiro).
+   Todas as cores passam por variáveis para o tema escuro funcionar
+   sem duplicar classes nos componentes.
+   ────────────────────────────────────────────────────────────── */
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+:root {
+  --fundo: #f4f5f7;
+  --superficie: #ffffff;
+  --superficie-2: #f9fafb;
+  --superficie-3: #f1f3f5;
+  --borda: #e2e5ea;
+  --borda-forte: #cbd2dc;
+  --texto: #131a24;
+  --texto-suave: #5a6675;
+  --texto-fraco: #8b95a3;
+
+  --marca: #1e2a3a;
+  --marca-clara: #2c3d54;
+  --marca-texto: #f2f5f9;
+
+  --acento: #d97706;
+  --acento-forte: #b45309;
+  --acento-suave: #fef3c7;
+  --acento-texto: #ffffff;
+
+  --info: #1d4ed8;
+  --info-fundo: #e0e9ff;
+  --sucesso: #15803d;
+  --sucesso-fundo: #dcf5e3;
+  --alerta: #b45309;
+  --alerta-fundo: #fdf0d5;
+  --perigo: #b91c1c;
+  --perigo-fundo: #fde4e4;
+  --destaque: #6d28d9;
+  --destaque-fundo: #ece4fd;
+  --neutro: #4b5563;
+  --neutro-fundo: #eceef1;
+
+  --sombra: 0 1px 2px rgb(16 24 40 / 0.05), 0 1px 3px rgb(16 24 40 / 0.06);
+  --sombra-md: 0 4px 12px rgb(16 24 40 / 0.08);
+
+  /* Séries de gráfico — ordem fixa, nunca cicladas.
+     Validadas para daltonismo em ambos os temas (all-pairs). */
+  --serie-1: #2a78d6; /* azul   */
+  --serie-2: #eb6834; /* laranja */
+  --serie-3: #1baf7a; /* água   */
+  --grade: #e6e8ec;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --fundo: #0d1117;
+    --superficie: #151b23;
+    --superficie-2: #1b232d;
+    --superficie-3: #222c38;
+    --borda: #273140;
+    --borda-forte: #37455a;
+    --texto: #e6edf5;
+    --texto-suave: #9aa8ba;
+    --texto-fraco: #6e7d91;
+
+    --marca: #10161e;
+    --marca-clara: #1d2733;
+    --marca-texto: #e6edf5;
+
+    --acento: #f59e0b;
+    --acento-forte: #d97706;
+    --acento-suave: #3a2a0c;
+    --acento-texto: #1a1205;
+
+    --info: #7aa5ff;
+    --info-fundo: #16233d;
+    --sucesso: #62d18c;
+    --sucesso-fundo: #12291c;
+    --alerta: #f0b45c;
+    --alerta-fundo: #2f2410;
+    --perigo: #f68a8a;
+    --perigo-fundo: #33191a;
+    --destaque: #b79aff;
+    --destaque-fundo: #241b3d;
+    --neutro: #9aa8ba;
+    --neutro-fundo: #212a35;
+
+    --sombra: 0 1px 2px rgb(0 0 0 / 0.4);
+    --sombra-md: 0 4px 14px rgb(0 0 0 / 0.45);
+
+    /* mesmas três matizes, degrau escolhido para a superfície escura */
+    --serie-1: #3987e5;
+    --serie-2: #d95926;
+    --serie-3: #199e70;
+    --grade: #232d3a;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@theme inline {
+  --color-fundo: var(--fundo);
+  --color-superficie: var(--superficie);
+  --color-superficie-2: var(--superficie-2);
+  --color-superficie-3: var(--superficie-3);
+  --color-borda: var(--borda);
+  --color-borda-forte: var(--borda-forte);
+  --color-texto: var(--texto);
+  --color-texto-suave: var(--texto-suave);
+  --color-texto-fraco: var(--texto-fraco);
+  --color-marca: var(--marca);
+  --color-marca-clara: var(--marca-clara);
+  --color-marca-texto: var(--marca-texto);
+  --color-acento: var(--acento);
+  --color-acento-forte: var(--acento-forte);
+  --color-acento-suave: var(--acento-suave);
+  --color-acento-texto: var(--acento-texto);
+  --color-info: var(--info);
+  --color-sucesso: var(--sucesso);
+  --color-alerta: var(--alerta);
+  --color-perigo: var(--perigo);
+  --color-destaque: var(--destaque);
+  --color-serie-1: var(--serie-1);
+  --color-serie-2: var(--serie-2);
+  --color-serie-3: var(--serie-3);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  background: var(--fundo);
+  color: var(--texto);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--acento);
+  color: var(--acento-texto);
+}
+
+/* Barra de rolagem discreta nas áreas densas do ERP */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--borda-forte) transparent;
+}
+
+@layer components {
+  /* ── Superfícies ─────────────────────────────────────────── */
+  .cartao {
+    @apply rounded-xl border border-borda bg-superficie;
+    box-shadow: var(--sombra);
+  }
+
+  .cartao-cabecalho {
+    @apply flex flex-wrap items-center justify-between gap-3 border-b border-borda px-5 py-3.5;
+  }
+
+  .cartao-titulo {
+    @apply text-sm font-semibold tracking-tight text-texto;
+  }
+
+  /* ── Badges de status ────────────────────────────────────── */
+  .badge {
+    @apply inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap;
+  }
+  .badge-neutro   { color: var(--neutro);   background: var(--neutro-fundo); }
+  .badge-info     { color: var(--info);     background: var(--info-fundo); }
+  .badge-sucesso  { color: var(--sucesso);  background: var(--sucesso-fundo); }
+  .badge-alerta   { color: var(--alerta);   background: var(--alerta-fundo); }
+  .badge-perigo   { color: var(--perigo);   background: var(--perigo-fundo); }
+  .badge-destaque { color: var(--destaque); background: var(--destaque-fundo); }
+
+  /* ── Botões ──────────────────────────────────────────────── */
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3.5 py-2
+           text-sm font-medium transition-colors outline-none
+           focus-visible:ring-2 focus-visible:ring-acento focus-visible:ring-offset-2
+           disabled:cursor-not-allowed disabled:opacity-50;
+    --tw-ring-offset-color: var(--fundo);
+  }
+  .btn-primario {
+    background: var(--acento);
+    color: var(--acento-texto);
+  }
+  .btn-primario:hover:not(:disabled) { background: var(--acento-forte); }
+
+  .btn-secundario {
+    @apply border border-borda-forte bg-superficie text-texto;
+  }
+  .btn-secundario:hover:not(:disabled) { background: var(--superficie-3); }
+
+  .btn-fantasma {
+    @apply text-texto-suave;
+  }
+  .btn-fantasma:hover:not(:disabled) {
+    background: var(--superficie-3);
+    color: var(--texto);
+  }
+
+  .btn-perigo {
+    color: var(--perigo);
+    background: var(--perigo-fundo);
+  }
+
+  .btn-sm { @apply px-2.5 py-1 text-xs; }
+
+  /* ── Formulários ─────────────────────────────────────────── */
+  .rotulo {
+    @apply mb-1.5 block text-xs font-medium text-texto-suave;
+  }
+
+  .campo {
+    @apply w-full rounded-lg border border-borda-forte bg-superficie px-3 py-2 text-sm text-texto
+           outline-none transition-colors placeholder:text-texto-fraco
+           focus:border-acento focus:ring-2 focus:ring-acento/25;
+  }
+
+  select.campo {
+    @apply cursor-pointer appearance-none bg-no-repeat pr-9;
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%238b95a3'%3E%3Cpath d='M4.5 6.5 8 10l3.5-3.5z'/%3E%3C/svg%3E");
+    background-position: right 0.6rem center;
+    background-size: 1.1rem;
+  }
+
+  .ajuda { @apply mt-1 text-xs text-texto-fraco; }
+  .erro-campo { @apply mt-1 text-xs; color: var(--perigo); }
+
+  /* ── Tabelas densas ──────────────────────────────────────── */
+  .tabela {
+    @apply w-full border-collapse text-sm;
+  }
+  .tabela thead th {
+    @apply border-b border-borda px-4 py-2.5 text-left text-xs font-semibold
+           tracking-wide text-texto-suave uppercase whitespace-nowrap;
+    background: var(--superficie-2);
+  }
+  .tabela tbody td {
+    @apply border-b border-borda px-4 py-2.5 align-middle text-texto;
+  }
+  .tabela tbody tr:last-child td { @apply border-b-0; }
+  .tabela tbody tr:hover td { background: var(--superficie-2); }
+  .tabela .num { @apply text-right tabular-nums whitespace-nowrap; }
+
+  .rolagem-x {
+    @apply -mx-px overflow-x-auto;
+  }
+
+  /* ── Barras de progresso ─────────────────────────────────── */
+  .barra {
+    @apply h-1.5 w-full overflow-hidden rounded-full;
+    background: var(--superficie-3);
+  }
+  .barra > span {
+    @apply block h-full rounded-full transition-[width] duration-500;
+  }
+
+  /* ── Diversos ────────────────────────────────────────────── */
+  .rotulo-secao {
+    @apply text-[0.7rem] font-semibold tracking-widest text-texto-fraco uppercase;
+  }
+
+  .link-sutil {
+    @apply text-texto-suave underline decoration-borda-forte underline-offset-2
+           transition-colors hover:text-acento hover:decoration-acento;
+  }
+
+  .vazio {
+    @apply flex flex-col items-center justify-center gap-2 px-6 py-14 text-center;
+  }
+  .vazio p { @apply text-sm text-texto-suave; }
+}
+
+/* Recharts: tira o outline preto padrão e herda a tipografia */
+.recharts-wrapper text { fill: var(--texto-suave); font-size: 11px; }
+.recharts-cartesian-axis-line,
+.recharts-cartesian-axis-tick-line { stroke: var(--borda); }
+.recharts-surface:focus { outline: none; }

@@ -1,0 +1,531 @@
+// ObraFlow ERP — schema de gestão de obras de engenharia civil.
+//
+// Nota: SQLite não suporta `enum` no Prisma. Todos os campos de domínio fechado
+// são `String` e os valores válidos vivem em src/lib/domain.ts (tipados).
+// Valores monetários usam Float por simplicidade; em produção use Postgres
+// com Decimal ou armazene centavos como Int.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// ─────────────────────────────────────────────────────────────
+// Acesso e cadastros base
+// ─────────────────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  nome         String
+  email        String   @unique
+  senhaHash    String
+  cargo        String // Engenheiro Civil, Comprador, ...
+  perfil       String // ADMIN | ENGENHEIRO | COMPRADOR | FINANCEIRO | VISUALIZADOR
+  ativo        Boolean  @default(true)
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  obrasResponsavel  Obra[]                @relation("ResponsavelTecnico")
+  etapas            Etapa[]
+  solicitacoes      SolicitacaoCompra[]   @relation("Solicitante")
+  aprovacoes        SolicitacaoCompra[]   @relation("Aprovador")
+  movimentacoes     MovimentacaoEstoque[]
+  diarios           DiarioObra[]
+  medicoesAprovadas Medicao[]             @relation("AprovadorMedicao")
+  documentos        Documento[]
+}
+
+model Cliente {
+  id           String   @id @default(cuid())
+  nome         String
+  documento    String   @unique // CNPJ ou CPF
+  tipo         String // PJ | PF
+  email        String?
+  telefone     String?
+  endereco     String?
+  cidade       String?
+  uf           String?
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  obras       Obra[]
+  lancamentos LancamentoFinanceiro[]
+}
+
+model Fornecedor {
+  id           String   @id @default(cuid())
+  nome         String
+  documento    String   @unique
+  categoria    String // MATERIAL | SERVICO | LOCACAO | MAO_DE_OBRA
+  email        String?
+  telefone     String?
+  cidade       String?
+  uf           String?
+  prazoMedio   Int      @default(0) // dias
+  ativo        Boolean  @default(true)
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  cotacoes    Cotacao[]
+  pedidos     PedidoCompra[]
+  lancamentos LancamentoFinanceiro[]
+}
+
+model Material {
+  id              String   @id @default(cuid())
+  codigo          String   @unique // código SINAPI quando houver
+  descricao       String
+  unidade         String // m³, kg, un, m², sc, ...
+  categoria       String // MATERIAL | MAO_DE_OBRA | EQUIPAMENTO | SERVICO
+  precoReferencia Float    @default(0)
+  estoqueMinimo   Float    @default(0)
+  criadoEm        DateTime @default(now())
+  atualizadoEm    DateTime @updatedAt
+
+  itensSolicitacao ItemSolicitacao[]
+  itensPedido      ItemPedido[]
+  movimentacoes    MovimentacaoEstoque[]
+  saldos           SaldoEstoque[]
+  itensOrcamento   ItemOrcamento[]
+}
+
+// ─────────────────────────────────────────────────────────────
+// Obra
+// ─────────────────────────────────────────────────────────────
+
+model Obra {
+  id              String    @id @default(cuid())
+  codigo          String    @unique // OB-2026-001
+  nome            String
+  descricao       String?
+  clienteId       String
+  responsavelId   String
+  endereco        String
+  cidade          String
+  uf              String
+  cep             String?
+  status          String    @default("PLANEJAMENTO") // PLANEJAMENTO | EXECUCAO | PARALISADA | CONCLUIDA | CANCELADA
+  dataInicio      DateTime
+  dataPrevistaFim DateTime
+  dataFim         DateTime?
+  valorContrato   Float
+  areaConstruida  Float     @default(0) // m²
+  criadoEm        DateTime  @default(now())
+  atualizadoEm    DateTime  @updatedAt
+
+  cliente     Cliente @relation(fields: [clienteId], references: [id])
+  responsavel User    @relation("ResponsavelTecnico", fields: [responsavelId], references: [id])
+
+  etapas         Etapa[]
+  itensOrcamento ItemOrcamento[]
+  solicitacoes   SolicitacaoCompra[]
+  pedidos        PedidoCompra[]
+  movimentacoes  MovimentacaoEstoque[]
+  saldos         SaldoEstoque[]
+  alocacoes      AlocacaoFuncionario[]
+  diarios        DiarioObra[]
+  medicoes       Medicao[]
+  lancamentos    LancamentoFinanceiro[]
+  documentos     Documento[]
+
+  @@index([status])
+  @@index([clienteId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Planejamento — EAP + cronograma
+// ─────────────────────────────────────────────────────────────
+
+model Etapa {
+  id                   String   @id @default(cuid())
+  obraId               String
+  parentId             String? // hierarquia da EAP
+  codigo               String // 1, 1.1, 1.1.2
+  nome                 String
+  dataInicio           DateTime
+  dataFim              DateTime
+  percentualConcluido  Float    @default(0) // 0..100
+  pesoFinanceiro       Float    @default(0) // % do valor da obra
+  responsavelId        String?
+  ordem                Int      @default(0)
+  criadoEm             DateTime @default(now())
+  atualizadoEm         DateTime @updatedAt
+
+  obra        Obra    @relation(fields: [obraId], references: [id], onDelete: Cascade)
+  parent      Etapa?  @relation("SubEtapas", fields: [parentId], references: [id], onDelete: Cascade)
+  filhas      Etapa[] @relation("SubEtapas")
+  responsavel User?   @relation(fields: [responsavelId], references: [id])
+
+  predecessoras  DependenciaEtapa[]    @relation("Sucessora")
+  sucessoras     DependenciaEtapa[]    @relation("Predecessora")
+  itensOrcamento ItemOrcamento[]
+  movimentacoes  MovimentacaoEstoque[]
+  itensMedicao   ItemMedicao[]
+
+  @@unique([obraId, codigo])
+  @@index([obraId])
+}
+
+model DependenciaEtapa {
+  id             String @id @default(cuid())
+  predecessoraId String
+  sucessoraId    String
+  tipo           String @default("FS") // FS | SS | FF | SF
+  folgaDias      Int    @default(0)
+
+  predecessora Etapa @relation("Predecessora", fields: [predecessoraId], references: [id], onDelete: Cascade)
+  sucessora    Etapa @relation("Sucessora", fields: [sucessoraId], references: [id], onDelete: Cascade)
+
+  @@unique([predecessoraId, sucessoraId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Orçamento
+// ─────────────────────────────────────────────────────────────
+
+model ItemOrcamento {
+  id            String   @id @default(cuid())
+  obraId        String
+  etapaId       String?
+  materialId    String?
+  codigo        String // referência SINAPI/TCPO ou interno
+  descricao     String
+  unidade       String
+  quantidade    Float
+  valorUnitario Float
+  categoria     String // MATERIAL | MAO_DE_OBRA | EQUIPAMENTO | SERVICO | ADMINISTRATIVO
+  ordem         Int      @default(0)
+  criadoEm      DateTime @default(now())
+  atualizadoEm  DateTime @updatedAt
+
+  obra     Obra      @relation(fields: [obraId], references: [id], onDelete: Cascade)
+  etapa    Etapa?    @relation(fields: [etapaId], references: [id])
+  material Material? @relation(fields: [materialId], references: [id])
+
+  lancamentos LancamentoFinanceiro[]
+
+  @@index([obraId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Compras / suprimentos
+// ─────────────────────────────────────────────────────────────
+
+model SolicitacaoCompra {
+  id            String    @id @default(cuid())
+  numero        String    @unique // SC-2026-0001
+  obraId        String
+  solicitanteId String
+  aprovadorId   String?
+  status        String    @default("RASCUNHO") // RASCUNHO | AGUARDANDO_APROVACAO | APROVADA | REPROVADA | EM_COTACAO | PEDIDO_EMITIDO | CANCELADA
+  prioridade    String    @default("NORMAL") // BAIXA | NORMAL | ALTA | URGENTE
+  justificativa String?
+  dataNecessida DateTime
+  dataAprovacao DateTime?
+  motivoRecusa  String?
+  criadoEm      DateTime  @default(now())
+  atualizadoEm  DateTime  @updatedAt
+
+  obra        Obra  @relation(fields: [obraId], references: [id], onDelete: Cascade)
+  solicitante User  @relation("Solicitante", fields: [solicitanteId], references: [id])
+  aprovador   User? @relation("Aprovador", fields: [aprovadorId], references: [id])
+
+  itens    ItemSolicitacao[]
+  cotacoes Cotacao[]
+  pedidos  PedidoCompra[]
+
+  @@index([obraId])
+  @@index([status])
+}
+
+model ItemSolicitacao {
+  id             String  @id @default(cuid())
+  solicitacaoId  String
+  materialId     String
+  quantidade     Float
+  unidade        String
+  observacao     String?
+
+  solicitacao SolicitacaoCompra @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
+  material    Material          @relation(fields: [materialId], references: [id])
+}
+
+model Cotacao {
+  id                String   @id @default(cuid())
+  solicitacaoId     String
+  fornecedorId      String
+  valorTotal        Float
+  prazoEntregaDias  Int
+  condicaoPagamento String
+  selecionada       Boolean  @default(false)
+  observacao        String?
+  data              DateTime @default(now())
+
+  solicitacao SolicitacaoCompra @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
+  fornecedor  Fornecedor        @relation(fields: [fornecedorId], references: [id])
+  pedidos     PedidoCompra[]
+
+  @@unique([solicitacaoId, fornecedorId])
+}
+
+model PedidoCompra {
+  id                  String    @id @default(cuid())
+  numero              String    @unique // PC-2026-0001
+  obraId              String
+  fornecedorId        String
+  solicitacaoId       String?
+  cotacaoId           String?
+  status              String    @default("EMITIDO") // EMITIDO | PARCIAL | RECEBIDO | CANCELADO
+  dataEmissao         DateTime  @default(now())
+  dataPrevistaEntrega DateTime
+  dataEntrega         DateTime?
+  condicaoPagamento   String
+  valorTotal          Float
+  observacao          String?
+  criadoEm            DateTime  @default(now())
+  atualizadoEm        DateTime  @updatedAt
+
+  obra        Obra               @relation(fields: [obraId], references: [id], onDelete: Cascade)
+  fornecedor  Fornecedor         @relation(fields: [fornecedorId], references: [id])
+  solicitacao SolicitacaoCompra? @relation(fields: [solicitacaoId], references: [id])
+  cotacao     Cotacao?           @relation(fields: [cotacaoId], references: [id])
+
+  itens         ItemPedido[]
+  movimentacoes MovimentacaoEstoque[]
+  lancamentos   LancamentoFinanceiro[]
+
+  @@index([obraId])
+  @@index([status])
+}
+
+model ItemPedido {
+  id                  String @id @default(cuid())
+  pedidoId            String
+  materialId          String
+  quantidade          Float
+  quantidadeRecebida  Float  @default(0)
+  valorUnitario       Float
+
+  pedido   PedidoCompra @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  material Material     @relation(fields: [materialId], references: [id])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Estoque
+// ─────────────────────────────────────────────────────────────
+
+model SaldoEstoque {
+  id                 String   @id @default(cuid())
+  obraId             String
+  materialId         String
+  quantidade         Float    @default(0)
+  localArmazenamento String?
+  atualizadoEm       DateTime @updatedAt
+
+  obra     Obra     @relation(fields: [obraId], references: [id], onDelete: Cascade)
+  material Material @relation(fields: [materialId], references: [id])
+
+  @@unique([obraId, materialId])
+}
+
+model MovimentacaoEstoque {
+  id            String   @id @default(cuid())
+  obraId        String
+  materialId    String
+  etapaId       String?
+  pedidoId      String?
+  responsavelId String
+  tipo          String // ENTRADA | SAIDA | AJUSTE | DEVOLUCAO
+  quantidade    Float
+  valorUnitario Float    @default(0)
+  data          DateTime @default(now())
+  documento     String? // NF, romaneio
+  observacao    String?
+
+  obra        Obra          @relation(fields: [obraId], references: [id], onDelete: Cascade)
+  material    Material      @relation(fields: [materialId], references: [id])
+  etapa       Etapa?        @relation(fields: [etapaId], references: [id])
+  pedido      PedidoCompra? @relation(fields: [pedidoId], references: [id])
+  responsavel User          @relation(fields: [responsavelId], references: [id])
+
+  @@index([obraId])
+  @@index([materialId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Equipe / mão de obra
+// ─────────────────────────────────────────────────────────────
+
+model Funcionario {
+  id           String   @id @default(cuid())
+  nome         String
+  cpf          String   @unique
+  funcao       String // Pedreiro, Servente, Mestre de obras, ...
+  tipoVinculo  String // CLT | TERCEIRO | AUTONOMO
+  empresa      String? // quando terceirizado
+  custoHora    Float    @default(0)
+  custoDiario  Float    @default(0)
+  admissao     DateTime
+  ativo        Boolean  @default(true)
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  alocacoes AlocacaoFuncionario[]
+  epis      EntregaEPI[]
+}
+
+model AlocacaoFuncionario {
+  id            String    @id @default(cuid())
+  funcionarioId String
+  obraId        String
+  dataInicio    DateTime
+  dataFim       DateTime?
+
+  funcionario Funcionario @relation(fields: [funcionarioId], references: [id], onDelete: Cascade)
+  obra        Obra        @relation(fields: [obraId], references: [id], onDelete: Cascade)
+
+  @@index([obraId])
+}
+
+model EntregaEPI {
+  id            String   @id @default(cuid())
+  funcionarioId String
+  equipamento   String
+  quantidade    Int      @default(1)
+  ca            String? // Certificado de Aprovação
+  dataEntrega   DateTime
+  dataValidade  DateTime?
+
+  funcionario Funcionario @relation(fields: [funcionarioId], references: [id], onDelete: Cascade)
+}
+
+// ─────────────────────────────────────────────────────────────
+// Diário de obra
+// ─────────────────────────────────────────────────────────────
+
+model DiarioObra {
+  id               String   @id @default(cuid())
+  obraId           String
+  autorId          String
+  data             DateTime
+  climaManha       String // BOM | NUBLADO | CHUVOSO | IMPRATICAVEL
+  climaTarde       String
+  temperatura      Float?
+  condicaoTrabalho String // PRATICAVEL | PARCIAL | IMPRATICAVEL
+  efetivoTotal     Int      @default(0)
+  atividades       String
+  equipamentos     String?
+  ocorrencias      String?
+  pendencias       String?
+  criadoEm         DateTime @default(now())
+
+  obra  Obra @relation(fields: [obraId], references: [id], onDelete: Cascade)
+  autor User @relation(fields: [autorId], references: [id])
+
+  @@unique([obraId, data])
+  @@index([obraId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Medições
+// ─────────────────────────────────────────────────────────────
+
+model Medicao {
+  id                  String    @id @default(cuid())
+  numero              Int
+  obraId              String
+  aprovadorId         String?
+  periodoInicio       DateTime
+  periodoFim          DateTime
+  percentualAcumulado Float     @default(0)
+  valorMedido         Float     @default(0)
+  status              String    @default("RASCUNHO") // RASCUNHO | ENVIADA | APROVADA | REPROVADA
+  dataAprovacao       DateTime?
+  observacao          String?
+  criadoEm            DateTime  @default(now())
+  atualizadoEm        DateTime  @updatedAt
+
+  obra      Obra  @relation(fields: [obraId], references: [id], onDelete: Cascade)
+  aprovador User? @relation("AprovadorMedicao", fields: [aprovadorId], references: [id])
+
+  itens       ItemMedicao[]
+  lancamentos LancamentoFinanceiro[]
+
+  @@unique([obraId, numero])
+}
+
+model ItemMedicao {
+  id                String @id @default(cuid())
+  medicaoId         String
+  etapaId           String
+  percentualPeriodo Float // % executado no período
+  percentualAcum    Float // % acumulado da etapa
+  valor             Float
+
+  medicao Medicao @relation(fields: [medicaoId], references: [id], onDelete: Cascade)
+  etapa   Etapa   @relation(fields: [etapaId], references: [id])
+
+  @@unique([medicaoId, etapaId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Financeiro
+// ─────────────────────────────────────────────────────────────
+
+model LancamentoFinanceiro {
+  id              String    @id @default(cuid())
+  obraId          String
+  tipo            String // PAGAR | RECEBER
+  categoria       String // MATERIAL | MAO_DE_OBRA | EQUIPAMENTO | SERVICO | ADMINISTRATIVO | IMPOSTO | MEDICAO
+  descricao       String
+  valor           Float
+  dataVencimento  DateTime
+  dataPagamento   DateTime?
+  status          String    @default("PENDENTE") // PENDENTE | PAGO | ATRASADO | CANCELADO
+  formaPagamento  String? // BOLETO | PIX | TRANSFERENCIA | CARTAO | DINHEIRO
+  centroCusto     String?
+  documento       String? // NF / recibo
+  fornecedorId    String?
+  clienteId       String?
+  pedidoCompraId  String?
+  medicaoId       String?
+  itemOrcamentoId String?
+  criadoEm        DateTime  @default(now())
+  atualizadoEm    DateTime  @updatedAt
+
+  obra          Obra           @relation(fields: [obraId], references: [id], onDelete: Cascade)
+  fornecedor    Fornecedor?    @relation(fields: [fornecedorId], references: [id])
+  cliente       Cliente?       @relation(fields: [clienteId], references: [id])
+  pedidoCompra  PedidoCompra?  @relation(fields: [pedidoCompraId], references: [id])
+  medicao       Medicao?       @relation(fields: [medicaoId], references: [id])
+  itemOrcamento ItemOrcamento? @relation(fields: [itemOrcamentoId], references: [id])
+
+  @@index([obraId])
+  @@index([tipo, status])
+  @@index([dataVencimento])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Documentos
+// ─────────────────────────────────────────────────────────────
+
+model Documento {
+  id          String   @id @default(cuid())
+  obraId      String
+  autorId     String
+  nome        String
+  categoria   String // ARQUITETONICO | ESTRUTURAL | ELETRICO | HIDRAULICO | ART_RRT | CONTRATO | LICENCA | FOTO | OUTRO
+  arquivo     String // caminho/URL
+  tamanhoKb   Int      @default(0)
+  versao      String   @default("1.0")
+  criadoEm    DateTime @default(now())
+
+  obra  Obra @relation(fields: [obraId], references: [id], onDelete: Cascade)
+  autor User @relation(fields: [autorId], references: [id])
+
+  @@index([obraId])
+}
